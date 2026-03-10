@@ -274,4 +274,88 @@ router.put("/:rideId/preferences", async (req, res) => {
   }
 });
 
+/* ---------------- EDIT RIDE OFFER ---------------- */
+router.put("/:rideId", async (req, res) => {
+  try {
+    const { driverUserId } = req.body;
+    const { rideId } = req.params;
+
+    if (!driverUserId) {
+      return res.status(400).json({ message: "driverUserId is required" });
+    }
+
+    const ride = await Ride.findById(rideId);
+    if (!ride) return res.status(404).json({ message: "Ride not found" });
+
+    if (ride.driver.userId !== driverUserId) {
+      return res.status(403).json({ message: "Unauthorized" });
+    }
+
+    // Restrict editing for cancelled/completed rides.
+    if (["cancelled", "completed"].includes(String(ride.status || "").toLowerCase())) {
+      return res.status(400).json({ message: "Cannot edit a completed/cancelled ride" });
+    }
+
+    const {
+      vehicle,
+      route,
+      schedule,
+      pricing,
+      preferences,
+      seats,
+      metrics,
+    } = req.body;
+
+    if (vehicle) ride.vehicle = { ...ride.vehicle, ...vehicle };
+
+    if (route) {
+      ride.route = {
+        ...ride.route,
+        ...route,
+        start: route.start ? { ...ride.route?.start, ...route.start } : ride.route?.start,
+        end: route.end ? { ...ride.route?.end, ...route.end } : ride.route?.end,
+      };
+    }
+
+    if (schedule?.departureTime) {
+      ride.schedule = {
+        ...ride.schedule,
+        departureTime: schedule.departureTime,
+      };
+    }
+
+    if (pricing) {
+      ride.pricing = { ...ride.pricing, ...pricing };
+    }
+
+    if (preferences) {
+      ride.preferences = { ...ride.preferences, ...preferences };
+    }
+
+    if (seats?.total !== undefined || seats?.available !== undefined) {
+      const nextTotal = Number(seats?.total ?? ride.seats.total);
+      const confirmedPassengers = ride.passengers.filter((p) => p.status === "confirmed").length;
+
+      if (Number.isNaN(nextTotal) || nextTotal < confirmedPassengers) {
+        return res.status(400).json({
+          message: `Total seats cannot be less than confirmed passengers (${confirmedPassengers})`,
+        });
+      }
+
+      ride.seats.total = nextTotal;
+      ride.seats.available = Math.max(0, nextTotal - confirmedPassengers);
+    }
+
+    if (metrics) {
+      ride.metrics = { ...ride.metrics, ...metrics };
+    }
+
+    await ride.save();
+    res.json({ message: "Ride updated successfully", ride });
+  } catch (err) {
+    console.error("EDIT RIDE ERROR:", err);
+    res.status(500).json({ message: "Failed to edit ride" });
+  }
+});
+
 export default router;
