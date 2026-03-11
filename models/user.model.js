@@ -48,7 +48,7 @@ const RiderSchema = new mongoose.Schema(
 
         status: {
           type: String,
-          enum: ["requested", "confirmed", "cancelled"],
+          enum: ["requested", "confirmed", "completed", "cancelled"],
           default: "requested",
         },
 
